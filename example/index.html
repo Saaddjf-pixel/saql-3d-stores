@@ -18,7 +18,7 @@
 <body>
 <main>
   <h1>أباجورة</h1>
-  <p>اسحب لتدوير الأباجورة، واختر لون الغطاء، ثم افتحها.</p>
+  <p>اسحب بإصبعك أو بالماوس لتدوير الأباجورة أفقياً وعمودياً، واختر لون الغطاء، ثم افتحها.</p>
   <canvas id="product" aria-label="أباجورة ثلاثية الأبعاد"></canvas>
   <img class="fallback" src="generated/hero.png" alt="أباجورة مصيّرة بـ C++">
   <div class="row">
@@ -32,24 +32,47 @@
 <script src="engine/viewer.js"></script>
 <script>
 const canvas = document.querySelector('#product');
-let view = null, yaw = .3, shade = 0xE8D9B5;
+let view = null, yaw = .3, pitch = .12, shade = 0xE8D9B5;
 try { view = saql(canvas); } catch (e) {
   canvas.style.display = 'none';
   document.querySelector('.fallback').style.display = 'block';
 }
 const open = document.querySelector('#open');
-function draw(){ if (view) view.draw({yaw, pitch: .12, distance: 4.2, progress: +open.value, colors: {shade}}); }
+function draw(){ if (view) view.draw({yaw, pitch, distance: 4.2, progress: +open.value, colors: {shade}}); }
 open.oninput = draw;
 document.querySelectorAll('button[data-color]').forEach(b => b.onclick = () => {
   shade = Number(b.dataset.color);
   document.querySelectorAll('button[data-color]').forEach(x => x.setAttribute('aria-pressed', x === b));
   draw();
 });
+// Drag with a finger or the mouse: sideways turns, up and down tilts.
+const clampPitch = x => Math.min(.9, Math.max(-.4, x));
 let drag = null;
-canvas.onpointerdown = e => { drag = e.clientX; canvas.setPointerCapture(e.pointerId); };
-canvas.onpointermove = e => { if (drag !== null) { yaw += (e.clientX - drag) / 150; drag = e.clientX; draw(); } };
-canvas.onpointerup = () => drag = null;
-addEventListener('keydown', e => { if (e.key === 'ArrowLeft') yaw -= .2; if (e.key === 'ArrowRight') yaw += .2; draw(); });
+canvas.onpointerdown = e => {
+  if (drag || e.button !== 0) return;
+  drag = {id: e.pointerId, x: e.clientX, y: e.clientY};
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  yaw += (e.clientX - drag.x) / 150;
+  pitch = clampPitch(pitch + (e.clientY - drag.y) / 200);
+  drag.x = e.clientX; drag.y = e.clientY;
+  draw();
+};
+canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
+  if (drag && e.pointerId === drag.id) drag = null;
+};
+addEventListener('keydown', e => {
+  if (e.target === open) return;
+  if (e.key === 'ArrowLeft') yaw -= .2;
+  else if (e.key === 'ArrowRight') yaw += .2;
+  else if (e.key === 'ArrowUp') pitch = clampPitch(pitch - .1);
+  else if (e.key === 'ArrowDown') pitch = clampPitch(pitch + .1);
+  else return;
+  e.preventDefault();
+  draw();
+});
 addEventListener('resize', draw);
 draw();
 </script>
