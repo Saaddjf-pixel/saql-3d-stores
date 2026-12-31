@@ -1,0 +1,12 @@
+{
+  "slug": "organizer-demo",
+  "product_dir": "delivery-template/tests/demo-model",
+  "product_name": "منظم مكتب (نموذج اختبار)",
+  "description": "نموذج أصلي لاختبار القالب",
+  "groups": [
+    {"label": "لون الأكواب", "parts": ["cup*"],
+     "choices": [{"name": "أزرق مخضر", "color": "#3D6E73"}, {"name": "طيني", "color": "#B5654A"}, {"name": "كحلي", "color": "#2B3A5C"}]},
+    {"label": "لون الصينية", "parts": ["tray_*"],
+     "choices": [{"name": "خشبي", "color": "#B98A5E"}, {"name": "أسود", "color": "#2A2725"}]}
+  ]
+}

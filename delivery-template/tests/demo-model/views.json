@@ -1,0 +1,4 @@
+{
+  "hero": {"size": [1024, 1024], "distance": 4.2, "yaw": 0.4, "pitch": 0.35},
+  "clay-black": {"size": [540, 540], "distance": 4.5, "colors": {"cup1": "#B5654A", "cup2": "#B5654A", "cup3": "#B5654A", "tray_floor": "#2A2725"}}
+}

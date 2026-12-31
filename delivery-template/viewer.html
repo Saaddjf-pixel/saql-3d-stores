@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<!-- Rendering engine: SAQL, MIT License, Copyright (c) 2026 Pythonation -->
+<style>
+  :root{color-scheme:light}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Tahoma,sans-serif;background:#eceae6;color:#23211e}
+  main{max-width:1100px;margin:auto;padding:12px;display:grid;gap:14px}
+  @media(min-width:760px){main{grid-template-columns:1.6fr 1fr;align-items:center;min-height:100vh}}
+  .stage{position:relative;height:62vh;min-height:320px;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#fcfbf9,#dbd7cf)}
+  @media(min-width:760px){.stage{height:88vh}}
+  .stage canvas,.stage img.fill{position:absolute;inset:0;width:100%;height:100%}
+  #view{touch-action:none;cursor:grab}
+  #fallback{object-fit:contain}
+  #logo{max-height:56px;max-width:180px;object-fit:contain;display:block}
+  #caption{position:absolute;inset:auto 0 4%;text-align:center;font-size:5vmin;font-weight:700}
+  #caption small{display:block;font-size:.65em;font-weight:400}
+  [hidden]{display:none!important}
+  h1{margin:6px 0;font-size:1.5rem}
+  h2{font-size:1rem;margin:14px 0 8px}
+  p{margin:4px 0;color:#57524a;overflow-wrap:anywhere}
+  .row{display:flex;flex-wrap:wrap;gap:8px}
+  button{font:inherit;min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid #cfc9bf;background:#fff;color:inherit;cursor:pointer}
+  button[aria-pressed="true"]{border-color:#23211e;font-weight:700}
+  .dot{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid #0004;vertical-align:middle;margin-inline-end:8px}
+  input[type=range]{width:100%}
+  a{color:inherit}
+  body.capture main{display:block;max-width:none;padding:0;min-height:0}
+  body.capture .stage{height:100vh;border-radius:0}
+  body.capture .info{display:none}
+  body.capture #caption{display:block!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <canvas id="shadow" aria-hidden="true"></canvas>
+    <canvas id="view" tabindex="0"></canvas>
+    <img id="fallback" class="fill" hidden>
+    <div id="caption" hidden></div>
+  </div>
+  <section class="info">
+    <img id="logo" hidden alt="">
+    <p id="client"></p>
+    <h1 id="name"></h1>
+    <p id="desc"></p>
+    <div id="groups"></div>
+    <div id="motion" hidden><h2 id="motionLabel"></h2><input type="range" id="open" min="0" max="1" step="0.01" value="0"></div>
+    <h2>العرض</h2>
+    <div class="row" id="tools">
+      <button id="in">تقريب +</button><button id="out">إبعاد −</button>
+      <button id="left" aria-label="تدوير لليسار">⟲</button><button id="right" aria-label="تدوير لليمين">⟳</button>
+      <button id="reset">إعادة الضبط</button>
+    </div>
+    <p>اسحب المجسم للتدوير، وقرّب بإصبعين أو بعجلة الماوس.</p>
+    <div id="contact"></div>
+  </section>
+</main>
+<script>__SCENE__</script>
+<script>__ENGINE__</script>
+<script>
+const CFG = __CONFIG__;
+const $ = id => document.getElementById(id);
+const canvas = $('view'), shadow = $('shadow');
+const clamp = (x,a,b) => Math.min(b, Math.max(a, x));
+const capture = location.hash === '#capture';
+if (capture) document.body.classList.add('capture');
+
+// Centre the model on the origin and give every product the same size.
+const scene = window.SAQL_SCENE;
+const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9];
+for (const p of scene.parts) for (let i = 0; i < p.vertices.length; i += 6)
+  for (let k = 0; k < 3; k++) { const v = p.vertices[i+k]; lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); }
+const mid = lo.map((v,k) => (v + hi[k]) / 2), K = 2.6 / Math.max(...lo.map((v,k) => hi[k] - v), 1e-6);
+const points = [];
+let floorR = 0;
+for (const p of scene.parts) {
+  for (let i = 0; i < p.vertices.length; i += 6) {
+    for (let k = 0; k < 3; k++) p.vertices[i+k] = (p.vertices[i+k] - mid[k]) * K;
+    const [x,y,z] = p.vertices.slice(i, i+3);
+    if (i % 24 === 0) points.push([x,y,z], [x + p.travel[0]*K, y + p.travel[1]*K, z + p.travel[2]*K]);
+    if (y < (lo[1]-mid[1])*K + .12) floorR = Math.max(floorR, Math.hypot(x,z));
+  }
+  p.pivot = p.pivot.map((v,k) => (v - mid[k]) * K);
+  p.travel = p.travel.map(v => v * K);
+}
+const floorY = (lo[1] - mid[1]) * K;
+const movable = scene.parts.some(p => p.angle || p.travel.some(v => v));
+
+const HOME = {yaw: CFG.front_yaw, pitch: .28, zoom: 1, progress: 0};
+const state = {...HOME}, pick = CFG.groups.map(() => 0);
+let view = null, fit = 4.5, queued = false;
+
+// Smallest camera distance that keeps every point inside the frame at every yaw.
+function refit(){
+  const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight), m = capture ? .76 : .88;
+  const cp = Math.cos(HOME.pitch), sp = Math.sin(HOME.pitch);
+  let d = 0;
+  for (let a = 0; a < 6.28; a += .26) {
+    const c = Math.cos(a), s = Math.sin(a);
+    for (const [x,y,z] of points) {
+      const x1 = x*c + z*s, z1 = -x*s + z*c, y2 = y*cp - z1*sp, z2 = y*sp + z1*cp;
+      d = Math.max(d, z2 + 2.6*Math.abs(y2)/m, z2 + 2.6*Math.abs(x1)/(aspect*m));
+    }
+  }
+  fit = d;
+}
+function colors(){
+  const out = {};
+  CFG.groups.forEach((g,i) => g.ids.forEach(id => out[id] = g.choices[pick[i]].value));
+  return out;
+}
+function drawShadow(dist){
+  const w = shadow.width = shadow.clientWidth, h = shadow.height = shadow.clientHeight;
+  if (state.pitch < .02) return;
+  const g = shadow.getContext('2d');
+  const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw), cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+  g.filter = 'blur(' + h*.022 + 'px)'; g.beginPath();
+  for (let a = 0; a < 6.3; a += .2) {
+    const x = Math.cos(a)*floorR*1.05, z = Math.sin(a)*floorR*1.05;
+    const x1 = x*cy + z*sy, z1 = -x*sy + z*cy, y2 = floorY*cp - z1*sp, z2 = floorY*sp + z1*cp, k = 1.3*h/(dist - z2);
+    g.lineTo(w/2 + x1*k, h/2 - y2*k);
+  }
+  g.fillStyle = 'rgba(60,45,30,.2)'; g.fill();
+}
+function frame(){
+  queued = false;
+  if (!view) return;
+  const dist = fit * state.zoom;
+  view.draw({yaw: state.yaw, pitch: state.pitch, distance: dist, progress: state.progress, colors: colors()});
+  drawShadow(dist);
+}
+const render = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
+const turn = (dx,dy) => { state.yaw += dx; state.pitch = clamp(state.pitch + dy, -.2, .9); render(); };
+const zoom = f => { state.zoom = clamp(state.zoom*f, .55, 1.5); render(); };
+
+function buttons(){
+  $('groups').textContent = '';
+  CFG.groups.forEach((g,i) => {
+    const h = document.createElement('h2'), row = document.createElement('div');
+    h.textContent = g.label; row.className = 'row'; row.dataset.group = i;
+    g.choices.forEach((c,j) => {
+      const b = document.createElement('button'), dot = document.createElement('span');
+      dot.className = 'dot'; dot.style.background = '#' + c.value.toString(16).padStart(6,'0');
+      b.append(dot, c.name); b.setAttribute('aria-pressed', pick[i] === j);
+      b.onclick = () => { pick[i] = j; buttons(); render(); };
+      row.append(b);
+    });
+    $('groups').append(h, row);
+  });
+}
+
+document.title = $('name').textContent = CFG.product_name;
+$('client').textContent = CFG.client_name; $('desc').textContent = CFG.description;
+canvas.setAttribute('aria-label', CFG.product_name); $('fallback').alt = CFG.product_name;
+if (CFG.logo) { $('logo').src = CFG.logo; $('logo').hidden = false; }
+for (const [label,value,href] of CFG.contact) {
+  const p = document.createElement('p'); p.append(label + ': ');
+  const el = document.createElement(href ? 'a' : 'span'); el.textContent = value; el.dir = 'ltr';
+  if (href) { el.href = href; el.target = '_blank'; el.rel = 'noopener'; }
+  p.append(el); $('contact').append(p);
+}
+if (movable) { $('motion').hidden = false; $('motionLabel').textContent = CFG.motion_label; }
+$('open').oninput = e => { state.progress = +e.target.value; render(); };
+$('in').onclick = () => zoom(.85); $('out').onclick = () => zoom(1.18);
+$('left').onclick = () => turn(-.5,0); $('right').onclick = () => turn(.5,0);
+$('reset').onclick = () => { Object.assign(state, HOME); pick.fill(0); $('open').value = 0; buttons(); render(); };
+
+const fingers = new Map();
+const spread = () => { const [a,b] = [...fingers.values()]; return Math.hypot(a.x-b.x, a.y-b.y); };
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  fingers.set(e.pointerId, {x:e.clientX, y:e.clientY}); canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  const old = fingers.get(e.pointerId);
+  if (!old) return;
+  const before = fingers.size === 2 ? spread() : 0;
+  fingers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (fingers.size > 1) { const d = before && spread(); if (d) zoom(before/d); return; }
+  turn((e.clientX-old.x)/130, (e.clientY-old.y)/220);
+});
+for (const n of ['pointerup','pointercancel','lostpointercapture'])
+  canvas.addEventListener(n, e => fingers.delete(e.pointerId));
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY*.0012)); }, {passive:false});
+canvas.addEventListener('keydown', e => {
+  const act = {ArrowLeft:()=>turn(-.2,0), ArrowRight:()=>turn(.2,0), ArrowUp:()=>turn(0,-.1),
+               ArrowDown:()=>turn(0,.1), '+':()=>zoom(.9), '=':()=>zoom(.9), '-':()=>zoom(1.1)}[e.key];
+  if (act) { e.preventDefault(); act(); }
+});
+function noLiveView(){
+  view = null; canvas.hidden = shadow.hidden = true; $('tools').hidden = $('groups').hidden = $('motion').hidden = true;
+  $('fallback').src = CFG.main_image; $('fallback').hidden = false;
+}
+canvas.addEventListener('webglcontextlost', noLiveView);
+addEventListener('resize', () => { if (view) { refit(); render(); } });
+canvas.style.filter = 'brightness(' + CFG.exposure + ')';
+buttons();
+try { view = saql(canvas); refit(); frame(); } catch (e) { console.error(e); noLiveView(); }
+
+// Used by make_delivery.py to take pictures and video frames.
+window.DELIVERY = {
+  ok: () => !!view,
+  set(o){
+    if (o.pick) o.pick.forEach((v,i) => pick[i] = v);
+    for (const k of ['yaw','pitch','zoom','progress']) if (k in o) state[k] = o[k];
+    if ('caption' in o) {
+      const el = $('caption'); el.hidden = false; el.textContent = CFG.product_name;
+      const s = document.createElement('small'); s.textContent = o.caption; el.append(s);
+    }
+    frame();
+  }
+};
+</script>
+</body>
+</html>

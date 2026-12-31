@@ -1,0 +1,29 @@
+{
+  "slug": "lamp-demo",
+  "product_dir": "example",
+  "product_name": "أباجورة",
+  "motion_label": "فتح الغطاء",
+  "groups": [
+    {
+      "label": "لون الغطاء",
+      "parts": [
+        "lamp",
+        "shade"
+      ],
+      "choices": [
+        {
+          "name": "عاجي",
+          "color": "#E8D9B5"
+        },
+        {
+          "name": "أخضر",
+          "color": "#216353"
+        },
+        {
+          "name": "قرمزي",
+          "color": "#B32351"
+        }
+      ]
+    }
+  ]
+}
