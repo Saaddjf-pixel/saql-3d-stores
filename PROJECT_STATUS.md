@@ -9,7 +9,7 @@
 - تجربة الإصلاح على جهاز Android اللوحي (حسب اختبار صاحب المشروع).
 
 ## قيد المراجعة · Pending review
-- `feature/delivery-template-burvik`: قالب تسليم العميل، غير مدمج.
+- قالب تسليم العميل: قيد التطوير والمراجعة، غير مدمج.
 
 ## لم يُختبر بعد · Not yet tested
 - `verify.py` (يحتاج Playwright وملف `journey.json`).
