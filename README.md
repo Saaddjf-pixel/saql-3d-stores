@@ -1,7 +1,8 @@
-# SAQL 3D — Interactive 3D Product Viewers
+# Work3D — Interactive 3D Product Viewers
 
-**عارضات منتجات ثلاثية الأبعاد تفاعلية للمتاجر الإلكترونية.**
-Interactive 3D product viewers for online stores, built with code (C++17 to WebGL 2).
+**خدمة لإنشاء عروض منتجات ثلاثية الأبعاد تفاعلية للمتاجر الإلكترونية: يستكشف الزبون المنتج من زوايا مختلفة ويجرّب ألوانه داخل المتصفح.**
+
+A service for creating interactive 3D product presentations for online stores: shoppers explore a product from different angles and try its colours in the browser.
 
 > **الحالة / Status:** نموذج أولي قيد التطوير · Early prototype
 
